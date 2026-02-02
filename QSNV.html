@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Diamond Grand v18.16 - Audio Optimized</title>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;700;900&display=swap" rel="stylesheet">
+    <style>
+        :root { --gold: #ffd700; --gold-bright: #fff3a0; --white: #ffffff; --red-accent: #ff4d4d; }
+        body, html { margin: 0; padding: 0; height: 100%; font-family: 'Lexend', sans-serif; overflow: hidden; }
+        #main-wrapper { height: 100vh; display: flex; flex-direction: column; background: #8b0000; background-position: center; background-size: cover; }
+        header { padding: 10px 30px; display: flex; justify-content: flex-end; align-items: center; gap: 15px; }
+        .qr-container { background: white; padding: 5px; border-radius: 8px; }
+        .remote-info { border: 1px solid var(--gold); color: var(--gold); padding: 8px 15px; border-radius: 30px; font-family: monospace; font-size: 0.8rem; background: rgba(0,0,0,0.5); }
+        .main-content { flex: 1; display: flex; overflow: hidden; }
+        .draw-section { flex: 1.6; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+        .prize-img-frame { width: 380px; height: 220px; border: 3px solid var(--gold); border-radius: 20px; background: rgba(255,255,255,0.1); display: flex; align-items: center; justify-content: center; margin-bottom: 10px; backdrop-filter: blur(10px); }
+        .prize-img-frame img { max-width: 90%; max-height: 90%; object-fit: contain; }
+        #prize-title { color: var(--gold); text-transform:uppercase; letter-spacing:4px; font-size:2.5rem; margin:0; }
+        #prize-reward { color: var(--gold-bright); font-size: 1.3rem; margin-bottom: 5px; }
+        .lucky-card { background: rgba(255,255,255,0.15); border: 2px solid var(--gold); border-radius: 25px; padding: 30px; min-width: 300px; box-shadow: 0 15px 40px rgba(0,0,0,0.5); border-bottom: 6px solid var(--gold); }
+        .num-text { font-size: 5rem; font-weight: 900; color: var(--white); letter-spacing: 3px; }
+        .name-text { font-size: 2rem; color: var(--gold-bright); margin-top: 10px; font-weight: bold; text-transform: uppercase; }
+        .list-section { flex: 0.8; background: rgba(0,0,0,0.4); padding: 20px; display: flex; flex-direction: column; border-left: 1px solid rgba(255,215,0,0.2); }
+        .controls { padding: 15px; background: rgba(0,0,0,0.2); display: flex; justify-content: center; align-items: center; gap: 20px; }
+        .spin-btn { padding: 12px 50px; border-radius: 50px; border: none; font-weight: 900; font-size: 1.1rem; cursor: pointer; background: linear-gradient(to bottom, var(--gold-bright), var(--gold)); color: #800; }
+        .spin-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        #admin-panel { display: none; position: fixed; inset: 0; background: #fff; color: #333; z-index: 1000; padding: 30px; overflow-y: auto; }
+        .admin-box { background: #f4f4f4; padding: 15px; border-radius: 10px; margin-bottom: 15px; border: 1px solid #ddd; }
+        label { font-weight: bold; color: #8b0000; display: block; margin-top: 5px; }
+    </style>
+</head>
+<body>
+
+<audio id="snd-spin" loop></audio>
+<audio id="snd-win"></audio>
+
+<div id="main-wrapper">
+    <header>
+        <div id="qrcode" class="qr-container"></div>
+        <div id="remote-id-display" class="remote-info">CONNECTING...</div>
+    </header>
+    <div class="main-content">
+        <div class="draw-section">
+            <div class="prize-img-frame"><img id="prize-img" src="" style="display:none"><span id="no-img" style="color:var(--gold); opacity:0.3; font-size: 1.5rem; font-weight: 900;">GOLDEN GIFT</span></div>
+            <h2 id="prize-title">SẴN SÀNG</h2>
+            <div id="prize-reward">Vui lòng chọn giải</div>
+            <div id="prize-remain-info" style="color:white; margin-bottom:15px;">Còn lại: 0</div>
+            <div id="numbers-container"><div class="lucky-card"><div class="num-text">000000</div><div class="name-text">START</div></div></div>
+        </div>
+        <div class="list-section">
+            <h3 style="color:var(--gold); border-bottom: 1px solid var(--gold); padding-bottom:10px; margin-top:0;">NGƯỜI TRÚNG GIẢI</h3>
+            <div style="flex:1; overflow-y:auto;"><table style="width:100%; color:white; border-collapse:collapse; font-size:0.9rem;"><tbody id="log-body"></tbody></table></div>
+            <button onclick="exportWinners()" style="margin-top:10px; background:var(--gold); border:none; padding:10px; border-radius:8px; font-weight:bold; cursor:pointer;">XUẤT EXCEL</button>
+        </div>
+    </div>
+    <div class="controls">
+        <button onclick="document.getElementById('admin-panel').style.display='block'" style="background:none; border:1px solid var(--gold); color:var(--gold); padding:8px 15px; border-radius:20px; cursor:pointer;">⚙ CÀI ĐẶT</button>
+        <select id="prize-sel" onchange="validateSpin()" style="padding:10px; border-radius:8px;"></select>
+        <input type="number" id="spin-count" value="1" min="1" max="10" oninput="validateSpin()" style="width:50px; padding:10px; border-radius:8px; text-align:center;">
+        <button class="spin-btn" id="spin-btn" onclick="toggleSpin()">BẮT ĐẦU</button>
+    </div>
+</div>
+
+<div id="admin-panel">
+    <h2 style="color:#8b0000">CÀI ĐẶT v18.16</h2>
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+        <div class="admin-box">
+            <label>📂 GIẢI THƯỞNG (Excel):</label><input type="file" accept=".xlsx, .xls" onchange="handleExcel(this, 'prizes')">
+            <textarea id="raw-prizes" oninput="saveData()" style="width:100%; height:100px; margin-top:10px;"></textarea>
+        </div>
+        <div class="admin-box">
+            <label>📂 NHÂN VIÊN (Excel):</label><input type="file" accept=".xlsx, .xls" onchange="handleExcel(this, 'members')">
+            <textarea id="raw-members" oninput="saveData()" style="width:100%; height:100px; margin-top:10px;"></textarea>
+        </div>
+    </div>
+    <div class="admin-box">
+        <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 15px;">
+            <div><label>🖼️ Ảnh nền:</label><input type="file" accept="image/*" onchange="handleMedia(this, 'bg')"></div>
+            <div><label>🔊 Nhạc quay:</label><input type="file" accept="audio/*" onchange="handleMedia(this, 'audioSpin')"></div>
+            <div><label>🎉 Nhạc thắng:</label><input type="file" accept="audio/*" onchange="handleMedia(this, 'audioWin')"></div>
+        </div>
+    </div>
+    <button onclick="document.getElementById('admin-panel').style.display='none'" style="width:100%; padding:15px; background:#8b0000; color:white; border:none; border-radius:10px; font-weight:bold; cursor:pointer;">HOÀN TẤT</button>
+</div>
+
+<script>
+    const customId = Array.from(Array(8), () => Math.floor(Math.random() * 36).toString(36)).join('').toUpperCase();
+    const peer = new Peer(customId);
+    let isSpinning = false, spinInt, db = { prizes: [], members: [], winners: [] };
+    
+    // Media references (not stored in db object to avoid double JSON stringify)
+    const media = { bg: "", audioSpin: "", audioWin: "" };
+
+    peer.on('open', (id) => { 
+        document.getElementById('remote-id-display').innerText = "ID: " + id;
+        new QRCode(document.getElementById("qrcode"), { text: id, width: 50, height: 50 });
+    });
+
+    peer.on('connection', (conn) => {
+        conn.on('data', (data) => {
+            if(data.type === 'ACTION') toggleSpin();
+            if(data.type === 'DELETE_WINNER') removeWinner(data.id, data.prize);
+            if(data.type === 'UPDATE_CONFIG') { 
+                document.getElementById('prize-sel').value = data.prize; 
+                document.getElementById('spin-count').value = data.count; 
+                validateSpin(); 
+            }
+        });
+        setInterval(() => { if(conn.open) {
+            const pData = db.prizes.map(p => ({ name: p.name, remain: p.qty - db.winners.filter(w => w.prize === p.name).length }));
+            conn.send({ type: 'STATUS', isSpinning: isSpinning, prizes: pData, winners: db.winners });
+        }}, 1000);
+    });
+
+    function speak(num) {
+        if ('speechSynthesis' in window) {
+            window.speechSynthesis.cancel();
+            const m = new SpeechSynthesisUtterance(`Lucky number is ${num.split('').join(' ')}`);
+            m.lang = 'en-US'; m.rate = 0.9; window.speechSynthesis.speak(m);
+        }
+    }
+
+    function handleExcel(input, type) {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+            const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1 });
+            const text = rows.slice(1).filter(r => r.length).map(r => r.join(' | ')).join('\n');
+            document.getElementById('raw-' + type).value = text;
+            saveData();
+        };
+        reader.readAsArrayBuffer(input.files[0]);
+    }
+
+    function handleMedia(input, type) {
+        if (input.files[0]) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const res = e.target.result;
+                if(type==='bg') { 
+                    media.bg = res; 
+                    document.getElementById('main-wrapper').style.backgroundImage = `url(${res})`;
+                    localStorage.setItem('drf_bg', res);
+                } else {
+                    document.getElementById('snd-' + (type==='audioSpin'?'spin':'win')).src = res;
+                    localStorage.setItem('drf_' + type, res);
+                }
+            };
+            reader.readAsDataURL(input.files[0]);
+        }
+    }
+
+    function saveData() {
+        db.prizes = document.getElementById('raw-prizes').value.split('\n').filter(l=>l).map(l=>{ const s=l.split('|'); return {name:s[0]?.trim(), reward:s[1]?.trim(), img:s[2]?.trim(), qty:parseInt(s[3])||0}; });
+        db.members = document.getElementById('raw-members').value.split('\n').filter(l=>l).map(l=>{ const s=l.split('|'); return {id:s[0]?.trim(), name:s[1]?.trim(), dept:s[2]?.trim()}; });
+        const sel = document.getElementById('prize-sel'); const cur = sel.value;
+        sel.innerHTML = db.prizes.map(p => `<option value="${p.name}">${p.name}</option>`).join('');
+        if(cur) sel.value = cur;
+        saveToLocal(); validateSpin(); renderLog();
+    }
+
+    function validateSpin() {
+        const pName = document.getElementById('prize-sel').value; const p = db.prizes.find(x => x.name === pName); if(!p) return;
+        const remain = p.qty - db.winners.filter(w => w.prize === pName).length;
+        document.getElementById('prize-title').innerText = p.name;
+        document.getElementById('prize-reward').innerText = p.reward || "";
+        document.getElementById('prize-remain-info').innerText = `Còn lại: ${remain}`;
+        const imgEl = document.getElementById('prize-img');
+        if(p.img && p.img.length > 10) { imgEl.src = p.img; imgEl.style.display = 'block'; document.getElementById('no-img').style.display = 'none'; }
+        else { imgEl.style.display = 'none'; document.getElementById('no-img').style.display = 'block'; }
+        document.getElementById('spin-btn').disabled = (parseInt(document.getElementById('spin-count').value) > remain || isSpinning);
+    }
+
+    function toggleSpin() { if(isSpinning) stopSpin(); else startSpin(); }
+
+    function startSpin() {
+        if(db.members.length === 0) return;
+        isSpinning = true; 
+        document.getElementById('spin-btn').innerText = "DỪNG";
+        const snd = document.getElementById('snd-spin'); if(snd.src) snd.play();
+        const count = parseInt(document.getElementById('spin-count').value);
+        const container = document.getElementById('numbers-container');
+        container.innerHTML = '';
+        for(let i=0; i<count; i++) container.innerHTML += `<div class="lucky-card" style="display:inline-block; margin:10px;"><div class="num-text" id="n-${i}">000000</div><div class="name-text" id="t-${i}">...</div></div>`;
+        spinInt = setInterval(() => {
+            for(let i=0; i<count; i++) {
+                const r = db.members[Math.floor(Math.random()*db.members.length)];
+                if(r) document.getElementById('n-'+i).innerText = r.id;
+            }
+        }, 50);
+    }
+
+    function stopSpin() {
+        clearInterval(spinInt); isSpinning = false;
+        document.getElementById('spin-btn').innerText = "BẮT ĐẦU";
+        const sSpin = document.getElementById('snd-spin'); sSpin.pause(); sSpin.currentTime = 0;
+        const sWin = document.getElementById('snd-win'); if(sWin.src) sWin.play();
+        
+        const count = parseInt(document.getElementById('spin-count').value);
+        const pName = document.getElementById('prize-sel').value;
+        let lastId = "";
+
+        // TẠO BẢN SAO DANH SÁCH ĐỂ XỬ LÝ
+        let currentWinners = [...db.winners];
+        let currentMembers = [...db.members];
+
+        for(let i=0; i<count; i++) {
+            const id = document.getElementById('n-'+i).innerText;
+            const idx = currentMembers.findIndex(m => m.id === id);
+            if(idx !== -1) {
+                const p = currentMembers[idx];
+                document.getElementById('t-'+i).innerText = p.name;
+                currentWinners.unshift({...p, prize: pName});
+                currentMembers.splice(idx, 1);
+                lastId = id;
+            }
+        }
+
+        // CẬP NHẬT DATABASE VÀ LƯU
+        db.winners = currentWinners;
+        db.members = currentMembers;
+        
+        saveToLocal(); 
+        renderLog(); 
+        validateSpin();
+        confetti({ particleCount: 200, spread: 100, origin: { y: 0.7 } });
+        if(lastId) setTimeout(() => speak(lastId), 800);
+    }
+
+    function removeWinner(id, pName) {
+        const wIdx = db.winners.findIndex(w => w.id === id && w.prize === pName);
+        if(wIdx !== -1) {
+            const w = db.winners[wIdx];
+            db.members.push({id: w.id, name: w.name, dept: w.dept});
+            db.winners.splice(wIdx, 1);
+            saveToLocal(); renderLog(); validateSpin();
+        }
+    }
+
+    function renderLog() {
+        document.getElementById('log-body').innerHTML = db.winners.map(w => `<tr style="border-bottom:1px solid rgba(255,255,255,0.1)"><td style="padding:8px"><b>${w.id}</b></td><td>${w.name}</td><td style="color:var(--gold)">${w.prize}</td><td style="text-align:right"><button onclick="removeWinner('${w.id}', '${w.prize}')" style="background:none; border:none; color:red; cursor:pointer;">✖</button></td></tr>`).join('');
+    }
+
+    function saveToLocal() {
+        try {
+            localStorage.setItem('drf_data', JSON.stringify(db));
+        } catch(e) {
+            console.error("Storage full, cleaning media...");
+            alert("Bộ nhớ trình duyệt đầy! Hãy xóa bớt nhạc/ảnh nền trong Cài đặt.");
+        }
+    }
+
+    function exportWinners() {
+        const ws = XLSX.utils.json_to_sheet(db.winners);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "Winners");
+        XLSX.writeFile(wb, "KetQua_Diamond.xlsx");
+    }
+
+    window.onload = () => {
+        // Load Data
+        const savedData = localStorage.getItem('drf_data');
+        if(savedData) {
+            db = JSON.parse(savedData);
+            document.getElementById('raw-prizes').value = db.prizes.map(p=>`${p.name}|${p.reward||''}|${p.img||''}|${p.qty}`).join('\n');
+            document.getElementById('raw-members').value = db.members.map(m=>`${m.id}|${m.name}|${m.dept||''}`).join('\n');
+            saveData();
+        }
+        // Load Media separately
+        const bg = localStorage.getItem('drf_bg');
+        if(bg) { media.bg = bg; document.getElementById('main-wrapper').style.backgroundImage = `url(${bg})`; }
+        
+        const sSpin = localStorage.getItem('drf_audioSpin');
+        if(sSpin) document.getElementById('snd-spin').src = sSpin;
+        
+        const sWin = localStorage.getItem('drf_audioWin');
+        if(sWin) document.getElementById('snd-win').src = sWin;
+    };
+</script>
+</body>
+</html>
